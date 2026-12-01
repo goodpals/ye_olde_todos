@@ -20,6 +20,7 @@ use todo::{Todo, TodoLocation};
 
 #[derive(Parser)]
 #[command(name = "yot")]
+#[command(version, disable_version_flag = true)]
 #[command(about = "Ye Olde Todos: find and manage TODO comments by age")]
 struct Args {
     #[arg(short, long)]
@@ -36,6 +37,14 @@ struct Args {
     width: Option<usize>,
     #[arg(long, value_enum, default_value_t = HyperlinkArg::Auto)]
     hyperlink: HyperlinkArg,
+    #[arg(
+        short = 'v',
+        short_alias = 'V',
+        long = "version",
+        action = clap::ArgAction::Version,
+        help = "Print version"
+    )]
+    version: (),
 }
 
 fn main() {

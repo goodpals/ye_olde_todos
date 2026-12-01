@@ -1,5 +1,6 @@
 ## 1.4.0
 - Auto-detect VS Code, Cursor, Antigravity, and Antigravity IDE integrated terminals to emit `vscode://` / `cursor://` / `antigravity://` / `antigravity-ide://` hyperlinks with line numbers, added `--hyperlink` flag, URL-encoded link paths, and moved trailing padding outside OSC 8 hyperlinks.
+- Added `-v` / `--version` flag.
 
 ## 1.3.0
 - Rewrote git blame parsing to be more efficient and robust, using `--porcelain` and batching TODOs by file.
