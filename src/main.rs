@@ -15,7 +15,7 @@ mod todo;
 
 use git::populate_metadata;
 use stats::{TodoStats, calculate_stats, format_stats};
-use terminal::get_terminal_width;
+use terminal::{HyperlinkArg, get_terminal_width, resolve_hyperlink_format};
 use todo::{Todo, TodoLocation};
 
 #[derive(Parser)]
@@ -34,6 +34,8 @@ struct Args {
     reverse: bool,
     #[arg(short, long)]
     width: Option<usize>,
+    #[arg(long, value_enum, default_value_t = HyperlinkArg::Auto)]
+    hyperlink: HyperlinkArg,
 }
 
 fn main() {
@@ -70,6 +72,8 @@ fn main() {
         None
     };
 
+    let hyperlink_format = resolve_hyperlink_format(args.hyperlink);
+
     if args.json {
         output_json(filtered_todos, stats, filtered_count, total_count);
     } else {
@@ -83,7 +87,12 @@ fn main() {
         for todo in filtered_todos {
             println!(
                 "{}",
-                todo.to_string(max_name_length, max_filename_length, terminal_width)
+                todo.to_string(
+                    max_name_length,
+                    max_filename_length,
+                    terminal_width,
+                    hyperlink_format,
+                )
             );
         }
     }

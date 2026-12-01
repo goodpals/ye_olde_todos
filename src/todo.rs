@@ -1,3 +1,4 @@
+use crate::terminal::{HyperlinkFormat, format_hyperlink_uri};
 use chrono::{DateTime, Duration, Utc};
 use owo_colors::OwoColorize;
 use serde::Serialize;
@@ -90,24 +91,34 @@ impl Todo {
         max_name_length: usize,
         max_filename_length: usize,
         terminal_width: usize,
+        hyperlink_format: HyperlinkFormat,
     ) -> String {
         let text_width = terminal_width - max_name_length - max_filename_length - 30;
 
         let plain_filename = self.filename_with_line_number();
-        let padded_filename = format!("{:<max_filename_length$}", plain_filename);
+        let padding = " ".repeat(max_filename_length.saturating_sub(plain_filename.len()));
+        let colored_filename = plain_filename.blue().to_string();
 
-        let absolute_path = self.path.canonicalize().unwrap_or(self.path.clone());
-        let clickable_filename = format!(
-            "\x1b]8;;file://{}\x1b\\{}\x1b]8;;\x1b\\",
-            absolute_path.display(),
-            padded_filename.blue().to_string()
-        );
+        let absolute_path = self
+            .path
+            .canonicalize()
+            .unwrap_or_else(|_| self.path.clone());
+        let formatted_filename =
+            match format_hyperlink_uri(hyperlink_format, &absolute_path, self.line_number) {
+                Some(uri) => {
+                    format!(
+                        "\x1b]8;;{}\x1b\\{}\x1b]8;;\x1b\\{}",
+                        uri, colored_filename, padding
+                    )
+                }
+                None => format!("{}{}", colored_filename, padding),
+            };
 
         format!(
             "{:10} {:max_name_length$} {} {:<text_width$}",
             self.age_string(),
             self.author.to_string(),
-            clickable_filename,
+            formatted_filename,
             self.truncate_text(text_width).italic().to_string()
         )
     }

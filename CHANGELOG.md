@@ -1,3 +1,6 @@
+## 1.4.0
+- Auto-detect VS Code and Cursor integrated terminals to emit `vscode://` / `cursor://` hyperlinks with line numbers, added `--hyperlink` flag, URL-encoded link paths, and moved trailing padding outside OSC 8 hyperlinks.
+
 ## 1.3.0
 - Rewrote git blame parsing to be more efficient and robust, using `--porcelain` and batching TODOs by file.
 
