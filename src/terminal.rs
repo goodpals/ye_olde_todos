@@ -10,6 +10,8 @@ pub enum HyperlinkArg {
     File,
     Vscode,
     Cursor,
+    Antigravity,
+    AntigravityIde,
     None,
 }
 
@@ -18,6 +20,8 @@ pub enum HyperlinkFormat {
     File,
     Vscode,
     Cursor,
+    Antigravity,
+    AntigravityIde,
     None,
 }
 
@@ -27,6 +31,8 @@ pub fn resolve_hyperlink_format(arg: HyperlinkArg) -> HyperlinkFormat {
         HyperlinkArg::File => HyperlinkFormat::File,
         HyperlinkArg::Vscode => HyperlinkFormat::Vscode,
         HyperlinkArg::Cursor => HyperlinkFormat::Cursor,
+        HyperlinkArg::Antigravity => HyperlinkFormat::Antigravity,
+        HyperlinkArg::AntigravityIde => HyperlinkFormat::AntigravityIde,
         HyperlinkArg::None => HyperlinkFormat::None,
     }
 }
@@ -41,15 +47,31 @@ where
 {
     let non_empty = |key: &str| get_env(key).filter(|v| !v.is_empty());
 
-    // Cursor sets TERM_PROGRAM=vscode, so check Cursor-specific markers first.
+    // Forks set TERM_PROGRAM=vscode, so check IDE-specific markers first.
     if non_empty("CURSOR_TRACE_ID").is_some() || non_empty("CURSOR_AGENT").is_some() {
         return HyperlinkFormat::Cursor;
     }
 
-    if let Some(term_program) = non_empty("TERM_PROGRAM")
-        && term_program.eq_ignore_ascii_case("cursor")
-    {
-        return HyperlinkFormat::Cursor;
+    if let Some(bundle_id) = non_empty("__CFBundleIdentifier") {
+        let lower = bundle_id.to_ascii_lowercase();
+        if lower.starts_with("com.google.antigravity-ide") {
+            return HyperlinkFormat::AntigravityIde;
+        }
+        if lower.starts_with("com.google.antigravity") {
+            return HyperlinkFormat::Antigravity;
+        }
+    }
+
+    if let Some(term_program) = non_empty("TERM_PROGRAM") {
+        if term_program.eq_ignore_ascii_case("cursor") {
+            return HyperlinkFormat::Cursor;
+        }
+        if term_program.eq_ignore_ascii_case("antigravity-ide") {
+            return HyperlinkFormat::AntigravityIde;
+        }
+        if term_program.eq_ignore_ascii_case("antigravity") {
+            return HyperlinkFormat::Antigravity;
+        }
     }
 
     for var in [
@@ -59,11 +81,25 @@ where
         "VSCODE_IPC_HOOK",
         "VSCODE_IPC_HOOK_CLI",
     ] {
-        if let Some(val) = non_empty(var)
-            && val.to_ascii_lowercase().contains("cursor")
-        {
-            return HyperlinkFormat::Cursor;
+        if let Some(val) = non_empty(var) {
+            let lower = val.to_ascii_lowercase();
+            if lower.contains("cursor") {
+                return HyperlinkFormat::Cursor;
+            }
+            if lower.contains("antigravity-ide") || lower.contains("antigravity ide") {
+                return HyperlinkFormat::AntigravityIde;
+            }
+            if lower.contains("antigravity") {
+                return HyperlinkFormat::Antigravity;
+            }
         }
+    }
+
+    if let Some(alias) = non_empty("ANTIGRAVITY_CLI_ALIAS") {
+        if alias.to_ascii_lowercase().contains("ide") {
+            return HyperlinkFormat::AntigravityIde;
+        }
+        return HyperlinkFormat::Antigravity;
     }
 
     if let Some(term_program) = non_empty("TERM_PROGRAM")
@@ -93,6 +129,12 @@ pub fn format_hyperlink_uri(
         HyperlinkFormat::File => format!("file://{}", encoded_path),
         HyperlinkFormat::Vscode => format!("vscode://file{}:{}", encoded_path, line_number),
         HyperlinkFormat::Cursor => format!("cursor://file{}:{}", encoded_path, line_number),
+        HyperlinkFormat::Antigravity => {
+            format!("antigravity://file{}:{}", encoded_path, line_number)
+        }
+        HyperlinkFormat::AntigravityIde => {
+            format!("antigravity-ide://file{}:{}", encoded_path, line_number)
+        }
         HyperlinkFormat::None => unreachable!(),
     })
 }
@@ -170,6 +212,52 @@ mod tests {
     }
 
     #[test]
+    fn test_detect_antigravity_via_markers() {
+        let by_alias = detect_hyperlink_format_from_env(|k| match k {
+            "TERM_PROGRAM" => Some("vscode".to_string()),
+            "ANTIGRAVITY_CLI_ALIAS" => Some("agy".to_string()),
+            _ => None,
+        });
+        assert_eq!(by_alias, HyperlinkFormat::Antigravity);
+
+        let by_bundle = detect_hyperlink_format_from_env(|k| match k {
+            "TERM_PROGRAM" => Some("vscode".to_string()),
+            "__CFBundleIdentifier" => Some("com.google.antigravity".to_string()),
+            _ => None,
+        });
+        assert_eq!(by_bundle, HyperlinkFormat::Antigravity);
+
+        let by_askpass = detect_hyperlink_format_from_env(|k| match k {
+            "TERM_PROGRAM" => Some("vscode".to_string()),
+            "VSCODE_GIT_ASKPASS_NODE" => {
+                Some("/Applications/Antigravity.app/Contents/MacOS/Antigravity".to_string())
+            }
+            _ => None,
+        });
+        assert_eq!(by_askpass, HyperlinkFormat::Antigravity);
+    }
+
+    #[test]
+    fn test_detect_antigravity_ide_via_markers() {
+        let by_bundle = detect_hyperlink_format_from_env(|k| match k {
+            "TERM_PROGRAM" => Some("vscode".to_string()),
+            "__CFBundleIdentifier" => Some("com.google.antigravity-ide".to_string()),
+            "ANTIGRAVITY_CLI_ALIAS" => Some("agy".to_string()),
+            _ => None,
+        });
+        assert_eq!(by_bundle, HyperlinkFormat::AntigravityIde);
+
+        let by_askpass = detect_hyperlink_format_from_env(|k| match k {
+            "TERM_PROGRAM" => Some("vscode".to_string()),
+            "VSCODE_GIT_ASKPASS_MAIN" => {
+                Some("/Applications/Antigravity IDE.app/Contents/Resources/askpass.sh".to_string())
+            }
+            _ => None,
+        });
+        assert_eq!(by_askpass, HyperlinkFormat::AntigravityIde);
+    }
+
+    #[test]
     fn test_detect_vscode() {
         let format = detect_hyperlink_format_from_env(|k| match k {
             "TERM_PROGRAM" => Some("vscode".to_string()),
@@ -201,6 +289,16 @@ mod tests {
         assert_eq!(
             format_hyperlink_uri(HyperlinkFormat::Cursor, path, 42),
             Some("cursor://file/Users/alex/my%20project/%5Bid%5D/test.dart:42".to_string())
+        );
+        assert_eq!(
+            format_hyperlink_uri(HyperlinkFormat::Antigravity, path, 42),
+            Some("antigravity://file/Users/alex/my%20project/%5Bid%5D/test.dart:42".to_string())
+        );
+        assert_eq!(
+            format_hyperlink_uri(HyperlinkFormat::AntigravityIde, path, 42),
+            Some(
+                "antigravity-ide://file/Users/alex/my%20project/%5Bid%5D/test.dart:42".to_string()
+            )
         );
         assert_eq!(format_hyperlink_uri(HyperlinkFormat::None, path, 42), None);
     }
